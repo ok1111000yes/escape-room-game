@@ -1,4 +1,6 @@
-/* The Clockmaker's Last Hour — layout, panels, inventory, and mood. */
+/* The Clockmaker's Last Hour — layout, panels, inventory, and mood.
+   Palette: lamplit brass and ink on a blue-black night. The scene SVG carries
+   its own colours; everything here is chrome around it. */
 :root {
   --ink: #f3e7cf;
   --ink-dim: #c9b48c;
@@ -48,6 +50,7 @@ button {
 }
 button:hover { border-color: var(--brass-bright); background: linear-gradient(180deg, #4a361b, #2d2010); }
 button:active { transform: translateY(1px) scale(.98); }
+button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 
 /* ---------- stage & scene ---------- */
 #stage { position: relative; min-height: 0; background: radial-gradient(120% 100% at 50% 0%, #1a2138 0%, #0b0e16 70%); }
