@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-escape-room-game-20261221-1600/ok1111000yes/escape-room-game/rank.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-escape-room-game-20261221-1600)
 [![reward](https://make.fun/badge/best-escape-room-game-20261221-1600/ok1111000yes/escape-room-game/reward.svg)](https://make.fun/bounty/best-escape-room-game-20261221-1600?utm_source=github&utm_medium=readme&utm_campaign=best-escape-room-game-20261221-1600)
 
-**The Clockmaker's Last Hour** — a one-room escape game. Rain, a stopped
+**The Tideglass Room** — a one-room escape game. Rain, a stopped
 grandfather clock, a sleeping cat, and a door locked three ways: a dial safe,
 a dead keypad, and an iron deadbolt. Everything you need is in the room, and
 the room is honest: what matters is hiding in plain sight.
