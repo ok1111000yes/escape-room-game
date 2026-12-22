@@ -1,102 +1,86 @@
-// interactions.js — wires clicks and keys to the puzzle logic in state.js,
-// then re-renders whatever changed: scene, inventory, HUD, panels.
-//
-// The scene is only re-rendered when flags/locks/won actually change (a JSON
-// snapshot comparison), so hover tooltips and panel typing never churn the
-// SVG or restart its CSS animations.
+// The Tideglass Room — hotspot actions.
+// Every clickable thing in the SVG maps to one handler here. Handlers
+// mutate state through TGState, play a sound, and return true when the
+// scene needs a re-render.
+(function (root) {
+  'use strict';
 
-import { interact, pressKeypad, turnDial, trySafe, nextHint } from './state.js';
-import { renderScene } from './scene.js';
-import {
-  showToast, renderHud, renderInventory, closePanel, panelOpen,
-  showKeypad, refreshKeypad, showSafe, refreshDials, showNote, showClocks,
-  shakePanel, showWin,
-} from './ui.js';
-import { playSound, startRain } from './audio.js';
+  function makeHandlers(state, hooks) {
+    var S = root.TGState;
+    var A = root.TGAudio;
+    var Ui = root.TGUi;
 
-export function createController(game) {
-  const wrap = document.getElementById('scene-wrap');
-  const tooltip = document.getElementById('tooltip');
-  let sceneSnapshot = '';
+    function say(result, sound) {
+      Ui.showMessage(result.message);
+      if (sound) A.play(sound);
+      return true;
+    }
 
-  function renderSceneIfChanged() {
-    const snap = JSON.stringify([game.flags, game.locks, game.won]);
-    if (snap === sceneSnapshot) return;
-    sceneSnapshot = snap;
-    wrap.innerHTML = renderScene(game);
-    bindHotspots();
+    function examine(clueId, openClue) {
+      A.play('click');
+      Ui.showMessage(S.examine(state, clueId));
+      if (openClue) openClue();
+      return true;
+    }
+
+    var handlers = {
+      'window': function () { return examine('window'); },
+      'clock': function () { return examine('clock'); },
+      'painting': function () { return examine('painting'); },
+      'telescope': function () { return examine('telescope'); },
+      'rug': function () { return examine('rug'); },
+      'tideboard': function () { return examine('tideboard', Ui.tideBoardClue); },
+      'logbook': function () { return examine('logbook', Ui.logbookClue); },
+
+      'drawer': function () {
+        if (state.drawerOpen) {
+          if (!state.crankTaken) return say(S.takeCrank(state), 'pickup');
+          Ui.showMessage('The drawer holds only tide tables and a stub of red chalk.');
+          A.play('click');
+          return true;
+        }
+        A.play('click');
+        hooks.openKeypad();
+        return false;
+      },
+
+      'take-crank': function () { return say(S.takeCrank(state), 'pickup'); },
+
+      'fit-crank': function () {
+        var result = S.fitCrank(state);
+        return say(result, result.ok ? 'clunk' : 'buzz');
+      },
+
+      'ring': function (target) {
+        var index = Number(target.dataset.index);
+        var result = S.turnRing(state, index);
+        if (!result.ok) return say(result, 'buzz');
+        A.play('ring', index);
+        if (result.solved) A.play('flare');
+        Ui.showMessage(result.message);
+        return true;
+      },
+
+      'take-key': function () { return say(S.takeKey(state), 'pickup'); },
+
+      'door': function () {
+        var result = S.tryDoor(state);
+        if (result.ok && state.won) {
+          A.play('door');
+          Ui.showMessage(result.message);
+          hooks.onWin();
+          return true;
+        }
+        return say(result, 'buzz');
+      }
+    };
+
+    return function dispatch(action, target) {
+      var handler = handlers[action];
+      if (!handler) return false;
+      return handler(target);
+    };
   }
 
-  function renderAll() {
-    renderSceneIfChanged();
-    renderHud(game);
-    renderInventory(game, selectItem);
-  }
-
-  function applyResult(result) {
-    if (result.sound) playSound(result.sound);
-    if (result.message) showToast(result.message, result.tone);
-    if (result.shake) shakePanel();
-    if (result.closePanel) closePanel();
-    if (result.panel === 'keypad') showKeypad(game, onKeypadKey);
-    if (result.panel === 'safe') showSafe(game, onDialTurn, onSafeTry);
-    if (result.panel === 'note') showNote();
-    if (result.panel === 'clocks') showClocks();
-    renderAll();
-    if (game.won) setTimeout(() => showWin(game), 900);
-  }
-
-  function onSpot(spot) {
-    if (!game.started || game.won) return;
-    startRain();
-    applyResult(interact(game, spot));
-  }
-
-  function selectItem(id) {
-    game.selected = game.selected === id ? null : id;
-    playSound('click');
-    renderInventory(game, selectItem);
-    if (id === 'note' && game.selected === 'note') showNote();
-  }
-
-  function onKeypadKey(key) {
-    const result = pressKeypad(game, key);
-    refreshKeypad(game);
-    applyResult(result);
-    if (panelOpen() && !game.locks.keypad) refreshKeypad(game);
-  }
-
-  function onDialTurn(index, delta) {
-    applyResult(turnDial(game, index, delta));
-    refreshDials(game);
-  }
-
-  function onSafeTry() { applyResult(trySafe(game)); }
-
-  function bindHotspots() {
-    wrap.querySelectorAll('.hotspot').forEach((el) => {
-      el.addEventListener('click', () => onSpot(el.dataset.spot));
-      el.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSpot(el.dataset.spot); }
-      });
-      el.addEventListener('mousemove', (e) => {
-        const stage = document.getElementById('stage').getBoundingClientRect();
-        tooltip.textContent = el.dataset.label;
-        tooltip.style.left = `${e.clientX - stage.left}px`;
-        tooltip.style.top = `${e.clientY - stage.top}px`;
-        tooltip.hidden = false;
-      });
-      el.addEventListener('mouseleave', () => { tooltip.hidden = true; });
-    });
-  }
-
-  function onKeydown(e) {
-    if (e.key === 'Escape') { closePanel(); return; }
-    if (!game.started || game.won) return;
-    if (e.key === 'h' || e.key === 'H') { showToast(`💡 ${nextHint(game)}`, 'info'); playSound('click'); return; }
-    if (panelOpen() && /^[0-9]$/.test(e.key)) onKeypadKey(e.key);
-    if (panelOpen() && e.key === 'Backspace') onKeypadKey('⌫');
-  }
-
-  return { renderAll, onKeydown, applyResult };
-}
+  root.TGInteractions = { makeHandlers: makeHandlers };
+})(typeof self !== 'undefined' ? self : this);

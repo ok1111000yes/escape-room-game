@@ -1,110 +1,144 @@
-// audio.js — every sound is synthesised with WebAudio: rain, ticks, locks, one cat.
-// No audio files, nothing loaded over the network. Two primitives do all the
-// work: tone() for pitched blips with a soft attack, noiseBurst() for filtered
-// noise (rattles, dials, thunder). The rain loop is pinkish noise through a
-// lowpass, swelling on a slow LFO so the room never sounds quite the same twice.
+// The Tideglass Room — synthesized sound, WebAudio only, no assets.
+// Rain and sea are filtered noise; UI sounds are short oscillator blips.
+(function (root) {
+  'use strict';
 
-let ctx = null;
-let master = null;
-let rainNodes = null;
-let muted = false;
+  var ctx = null;
+  var master = null;
+  var rainNodes = null;
+  var muted = false;
 
-export function setMuted(value) {
-  muted = value;
-  if (master) master.gain.value = muted ? 0 : 0.9;
-}
-export const isMuted = () => muted;
-
-function ensureContext() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  ctx = new AC();
-  master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.9;
-  master.connect(ctx.destination);
-  return ctx;
-}
-
-function tone(freq, { type = 'sine', dur = 0.15, gain = 0.16, slideTo = null, delay = 0 } = {}) {
-  const ac = ensureContext(); if (!ac) return;
-  const t = ac.currentTime + delay;
-  const osc = ac.createOscillator();
-  const g = ac.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
-  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(gain, t + 0.012);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(master);
-  osc.start(t); osc.stop(t + dur + 0.05);
-}
-
-function noiseBurst({ dur = 0.12, gain = 0.14, filterFreq = 1800, type = 'bandpass', delay = 0 } = {}) {
-  const ac = ensureContext(); if (!ac) return;
-  const t = ac.currentTime + delay;
-  const len = Math.max(1, Math.floor(ac.sampleRate * dur));
-  const buffer = ac.createBuffer(1, len, ac.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const src = ac.createBufferSource(); src.buffer = buffer;
-  const filter = ac.createBiquadFilter(); filter.type = type; filter.frequency.value = filterFreq;
-  const g = ac.createGain(); g.gain.value = gain;
-  src.connect(filter).connect(g).connect(master);
-  src.start(t);
-}
-
-/** Looping rain: filtered noise with a slow swell, started on the first user gesture. */
-export function startRain() {
-  const ac = ensureContext(); if (!ac || rainNodes) return;
-  const len = ac.sampleRate * 3;
-  const buffer = ac.createBuffer(1, len, ac.sampleRate);
-  const data = buffer.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < len; i++) {           // pinkish noise, softened
-    const white = Math.random() * 2 - 1;
-    last = last * 0.72 + white * 0.28;
-    data[i] = last * 1.6;
+  function ensureContext() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    var AC = root.AudioContext || root.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.9;
+    master.connect(ctx.destination);
+    return ctx;
   }
-  const src = ac.createBufferSource(); src.buffer = buffer; src.loop = true;
-  const filter = ac.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 1400;
-  const g = ac.createGain(); g.gain.value = 0.055;
-  const lfo = ac.createOscillator(); lfo.frequency.value = 0.07;
-  const lfoGain = ac.createGain(); lfoGain.gain.value = 0.018;
-  lfo.connect(lfoGain).connect(g.gain);
-  src.connect(filter).connect(g).connect(master);
-  src.start(); lfo.start();
-  rainNodes = { src, g };
-}
 
-const SOUNDS = {
-  click:  () => tone(620, { type: 'triangle', dur: 0.06, gain: 0.08 }),
-  beep:   () => tone(1180, { type: 'square', dur: 0.07, gain: 0.045 }),
-  dial:   () => { noiseBurst({ dur: 0.05, gain: 0.1, filterFreq: 2600 }); tone(340, { type: 'triangle', dur: 0.05, gain: 0.05 }); },
-  tick:   () => { noiseBurst({ dur: 0.03, gain: 0.07, filterFreq: 3400 }); noiseBurst({ dur: 0.03, gain: 0.05, filterFreq: 3000, delay: 0.16 }); },
-  pickup: () => { tone(880, { type: 'triangle', dur: 0.12, gain: 0.1 }); tone(1318, { type: 'triangle', dur: 0.18, gain: 0.09, delay: 0.08 }); },
-  rattle: () => { noiseBurst({ dur: 0.09, gain: 0.16, filterFreq: 900 }); noiseBurst({ dur: 0.07, gain: 0.12, filterFreq: 700, delay: 0.11 }); },
-  creak:  () => tone(140, { type: 'sawtooth', dur: 0.4, gain: 0.035, slideTo: 96 }),
-  buzz:   () => tone(150, { type: 'square', dur: 0.32, gain: 0.07 }),
-  clunk:  () => { tone(82, { type: 'sine', dur: 0.34, gain: 0.3, slideTo: 52 }); noiseBurst({ dur: 0.1, gain: 0.14, filterFreq: 500, type: 'lowpass' }); },
-  unlock: () => {
-    noiseBurst({ dur: 0.06, gain: 0.12, filterFreq: 2200 });
-    tone(660, { type: 'triangle', dur: 0.14, gain: 0.11, delay: 0.07 });
-    tone(990, { type: 'triangle', dur: 0.22, gain: 0.11, delay: 0.16 });
-  },
-  meow:   () => tone(720, { type: 'sawtooth', dur: 0.42, gain: 0.045, slideTo: 980 }),
-  purr:   () => { for (let i = 0; i < 7; i++) tone(58, { type: 'sine', dur: 0.09, gain: 0.12, delay: i * 0.11 }); },
-  rain:   () => noiseBurst({ dur: 0.7, gain: 0.05, filterFreq: 1100, type: 'lowpass' }),
-  thunder:() => noiseBurst({ dur: 1.6, gain: 0.16, filterFreq: 160, type: 'lowpass' }),
-  win:    () => {
-    [523, 659, 784, 1046].forEach((f, i) => tone(f, { type: 'triangle', dur: 0.5, gain: 0.12, delay: i * 0.14 }));
-    noiseBurst({ dur: 0.8, gain: 0.05, filterFreq: 900, type: 'lowpass', delay: 0.1 });
-  },
-};
+  function noiseBuffer(seconds) {
+    var length = Math.floor(ctx.sampleRate * seconds);
+    var buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    var data = buffer.getChannelData(0);
+    var last = 0;
+    for (var i = 0; i < length; i += 1) {
+      var white = Math.random() * 2 - 1;
+      // Slight brown tilt so the rain sounds soft, not hissy.
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = last * 3.2;
+    }
+    return buffer;
+  }
 
-export function playSound(name) {
-  if (muted) return;
-  const fn = SOUNDS[name];
-  if (fn) { try { fn(); } catch { /* audio is garnish, never a blocker */ } }
-}
+  function startRain() {
+    if (!ensureContext() || rainNodes) return;
+    var source = ctx.createBufferSource();
+    source.buffer = noiseBuffer(4);
+    source.loop = true;
+    var filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 900;
+    var gain = ctx.createGain();
+    gain.gain.value = 0.0;
+    gain.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 2.5);
+    // Slow swell, like waves under the tower.
+    var lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    var lfoGain = ctx.createGain();
+    lfoGain.gain.value = 0.05;
+    lfo.connect(lfoGain);
+    lfoGain.connect(gain.gain);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    source.start();
+    lfo.start();
+    rainNodes = { source: source, gain: gain, lfo: lfo };
+  }
+
+  function tone(freq, duration, type, volume, delay, slideTo) {
+    if (!ensureContext()) return;
+    var start = ctx.currentTime + (delay || 0);
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, start);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume || 0.18, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(gain);
+    gain.connect(master);
+    osc.start(start);
+    osc.stop(start + duration + 0.05);
+  }
+
+  function noiseBurst(duration, filterFreq, volume, delay) {
+    if (!ensureContext()) return;
+    var start = ctx.currentTime + (delay || 0);
+    var source = ctx.createBufferSource();
+    source.buffer = noiseBuffer(Math.max(0.1, duration));
+    var filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = filterFreq;
+    var gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    source.start(start);
+    source.stop(start + duration + 0.05);
+  }
+
+  var sounds = {
+    click: function () { tone(660, 0.07, 'triangle', 0.12); },
+    key: function (digit) { tone(520 + Number(digit) * 40, 0.09, 'square', 0.05); },
+    buzz: function () { tone(140, 0.28, 'sawtooth', 0.12, 0, 110); },
+    unlock: function () {
+      noiseBurst(0.08, 2400, 0.25);
+      tone(880, 0.16, 'triangle', 0.16, 0.06);
+      tone(1320, 0.22, 'triangle', 0.14, 0.16);
+    },
+    clunk: function () {
+      tone(90, 0.22, 'sine', 0.4, 0, 55);
+      noiseBurst(0.12, 500, 0.2);
+    },
+    ring: function (index) { tone(440 + index * 110, 0.14, 'sine', 0.16); noiseBurst(0.05, 3000, 0.1); },
+    pickup: function () { tone(740, 0.1, 'triangle', 0.14); tone(1100, 0.14, 'triangle', 0.12, 0.07); },
+    thunder: function () { noiseBurst(1.6, 120, 0.5); noiseBurst(0.9, 300, 0.25, 0.15); },
+    flare: function () {
+      tone(523, 0.5, 'sine', 0.16);
+      tone(784, 0.6, 'sine', 0.16, 0.12);
+      tone(1046, 0.9, 'sine', 0.18, 0.24);
+    },
+    door: function () {
+      noiseBurst(0.5, 700, 0.2);
+      tone(196, 0.7, 'triangle', 0.2, 0.1, 262);
+      tone(392, 0.9, 'triangle', 0.16, 0.35);
+    }
+  };
+
+  function play(name, arg) {
+    if (sounds[name]) sounds[name](arg);
+  }
+
+  function toggleMute() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 0.9;
+    return muted;
+  }
+
+  root.TGAudio = {
+    startRain: startRain,
+    play: play,
+    toggleMute: toggleMute,
+    isMuted: function () { return muted; }
+  };
+})(typeof self !== 'undefined' ? self : this);

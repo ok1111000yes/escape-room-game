@@ -1,140 +1,143 @@
-// ui.js — inventory bar, toast, HUD chips, and the close-up panels
-// (keypad, safe dials, Tomas's note, the three small clocks).
-// Everything here is presentation: it reads game state and renders it,
-// and hands clicks back through callbacks. Puzzle rules live in state.js.
+// The Tideglass Room — DOM panels: keypad, clue close-ups, inventory,
+// message line and the win card. main.js owns the game state and passes
+// callbacks in; this file only builds and shows interface pieces.
+(function (root) {
+  'use strict';
 
-import { ITEMS, locksOpened, objectiveFor } from './state.js';
+  var ITEM_LABELS = {
+    'crank': { icon: '⚙', name: 'Iron crank' },
+    'brass-key': { icon: '🗝', name: 'Brass key' }
+  };
 
-const $ = (id) => document.getElementById(id);
-let toastTimer = null;
+  function el(id) { return document.getElementById(id); }
 
-export function showToast(message, tone = 'info') {
-  const toast = $('toast');
-  toast.textContent = message;
-  toast.className = tone === 'info' ? '' : tone;
-  toast.hidden = false;
-  $('status').textContent = message;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 5200);
-}
-
-export function renderHud(g) {
-  const n = locksOpened(g);
-  $('lock-icons').textContent = ['safe', 'keypad', 'deadbolt']
-    .map((k) => (g.locks[k] ? '🔓' : '🔒')).join('');
-  $('lock-label').textContent = `${n} / 3 locks`;
-  $('objective').textContent = objectiveFor(g);
-}
-
-export function renderInventory(g, onSelect) {
-  const bar = $('inventory');
-  bar.innerHTML = '';
-  const slots = Math.max(6, g.inventory.length);
-  for (let i = 0; i < slots; i++) {
-    const id = g.inventory[i];
-    const slot = document.createElement('div');
-    slot.className = 'slot' + (id ? ' filled' : '') + (id && g.selected === id ? ' selected' : '');
-    if (id) {
-      const item = ITEMS[id];
-      slot.innerHTML = `<span class="icon">${item.icon}</span><span class="name">${item.name}</span>`;
-      slot.title = `${item.name} — ${item.blurb}`;
-      slot.addEventListener('click', () => onSelect(id));
-    }
-    bar.appendChild(slot);
+  function showMessage(text) {
+    var box = el('message');
+    box.textContent = text;
+    box.classList.remove('pop');
+    void box.offsetWidth;
+    box.classList.add('pop');
   }
-}
 
-export function closePanel() { $('panel').hidden = true; }
-export const panelOpen = () => !$('panel').hidden;
+  function renderInventory(state) {
+    var bar = el('inventory');
+    if (!state.inventory.length) {
+      bar.innerHTML = '<span class="inv-empty">Inventory empty — click things in the room.</span>';
+      return;
+    }
+    bar.innerHTML = state.inventory.map(function (item) {
+      var info = ITEM_LABELS[item] || { icon: '•', name: item };
+      return '<span class="inv-item" title="' + info.name + '">' +
+        '<span class="inv-icon">' + info.icon + '</span>' + info.name + '</span>';
+    }).join('');
+  }
 
-function openPanel(html) {
-  $('panel-body').innerHTML = html;
-  $('panel').hidden = false;
-  return $('panel-body');
-}
+  function renderHud(state, elapsedSeconds) {
+    var mins = Math.floor(elapsedSeconds / 60);
+    var secs = elapsedSeconds % 60;
+    el('hud-time').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
+    el('hud-clicks').textContent = state.clicks + ' clicks';
+    el('hud-locks').textContent = 'Locks ' + root.TGState.locksOpened(state) + ' / 3';
+  }
 
-export function showKeypad(g, onKey) {
-  const dead = !g.flags.batteryIn;
-  const body = openPanel(`
-    <h3>🚪 Door keypad</h3>
-    <p class="sub">${dead
-      ? 'Dead as a doornail. It wants a battery before it wants a code.'
-      : 'Four digits. Tomas chose something he would never forget — the minute he left.'}</p>
-    <div class="keypad-display ${dead ? 'dead' : ''}" id="kp-display">${dead ? '····' : (g.keypadEntry.padEnd(4, '·'))}</div>
-    <div class="keypad-grid">
-      ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-key="${n}">${n}</button>`).join('')}
-      <button type="button" class="wide" data-key="C">Clear</button>
-      <button type="button" data-key="0">0</button>
-      <button type="button" class="wide" data-key="⌫">⌫</button>
-    </div>`);
-  body.querySelectorAll('[data-key]').forEach((btn) =>
-    btn.addEventListener('click', () => onKey(btn.dataset.key)));
-}
+  function openPanel(html) {
+    var overlay = el('overlay');
+    el('panel').innerHTML = html +
+      '<button type="button" class="panel-close" data-close aria-label="Close panel">✕</button>';
+    overlay.hidden = false;
+    var first = el('panel').querySelector('button:not(.panel-close), input');
+    if (first) first.focus();
+  }
 
-export function refreshKeypad(g) {
-  const display = $('kp-display');
-  if (display) display.textContent = g.flags.batteryIn ? g.keypadEntry.padEnd(4, '·') : '····';
-}
+  function closePanel() {
+    el('overlay').hidden = true;
+    el('panel').innerHTML = '';
+  }
 
-export function showSafe(g, onTurn, onTry) {
-  const body = openPanel(`
-    <h3>🔐 Floor safe</h3>
-    <p class="sub">Three brass dials. “The small clocks remember” — three numbers, in order.</p>
-    <div class="dial-row">
-      ${g.dials.map((d, i) => `
-        <div class="dial">
-          <div class="wheel"><span class="tick"></span><b id="dial-${i}">${d}</b></div>
-          <div class="steppers">
-            <button type="button" data-dial="${i}" data-delta="-1" aria-label="Dial ${i + 1} down">−</button>
-            <button type="button" data-dial="${i}" data-delta="1" aria-label="Dial ${i + 1} up">+</button>
-          </div>
-        </div>`).join('')}
-    </div>
-    <div class="panel-actions"><button type="button" class="primary" id="safe-try">Turn the handle</button></div>`);
-  body.querySelectorAll('[data-dial]').forEach((btn) =>
-    btn.addEventListener('click', () => onTurn(Number(btn.dataset.dial), Number(btn.dataset.delta))));
-  body.querySelector('#safe-try').addEventListener('click', onTry);
-}
+  function panelOpen() {
+    return !el('overlay').hidden;
+  }
 
-export function refreshDials(g) {
-  g.dials.forEach((d, i) => { const el = $(`dial-${i}`); if (el) el.textContent = d; });
-}
+  // Keypad panel for the desk drawer. onSubmit(code) returns true when
+  // the drawer opened; the panel then closes itself.
+  function openKeypad(onSubmit) {
+    var entered = '';
+    var digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '↵'];
+    openPanel(
+      '<h2>Drawer keypad</h2>' +
+      '<p class="panel-note">Four digits. The keeper chalked a reminder somewhere in plain sight.</p>' +
+      '<div class="keypad-display" id="keypad-display">––––</div>' +
+      '<div class="keypad-grid">' +
+      digits.map(function (d) {
+        return '<button type="button" class="keypad-key" data-digit="' + d + '">' + d + '</button>';
+      }).join('') +
+      '</div>'
+    );
+    var display = el('keypad-display');
+    function refresh() {
+      display.textContent = (entered + '––––').slice(0, 4).split('').join(' ');
+    }
+    function press(digit) {
+      root.TGAudio.play('key', digit === 'C' || digit === '↵' ? 0 : digit);
+      if (digit === 'C') entered = '';
+      else if (digit === '↵') { submit(); return; }
+      else if (entered.length < 4) entered += digit;
+      refresh();
+      if (entered.length === 4) submit();
+    }
+    function submit() {
+      if (onSubmit(entered)) closePanel();
+      else { entered = ''; refresh(); display.classList.add('shake'); }
+    }
+    el('panel').querySelectorAll('.keypad-key').forEach(function (button) {
+      button.addEventListener('click', function () { press(button.dataset.digit); });
+    });
+    refresh();
+    return { press: press };
+  }
 
-export function showNote() {
-  openPanel(`
-    <h3>📜 Tomas's note</h3>
-    <p class="sub">Found in the desk drawer, under the battery.</p>
-    <div class="note-paper">
-      “Keypad drinks batteries — keep a spare in the drawer.<br>
-      I left at <strong>11:47</strong>, same as always. The big clock knows.<br>
-      Safe combination? The small clocks remember, so I don't have to.”
-      <div class="sig">— T.</div>
-    </div>`);
-}
+  function openClue(title, bodyHtml) {
+    openPanel('<h2>' + title + '</h2><div class="clue-body">' + bodyHtml + '</div>');
+  }
 
-export function showClocks() {
-  openPanel(`
-    <h3>🕰️ The three small clocks</h3>
-    <p class="sub">All stopped, left to right, like a sentence Tomas left for himself.</p>
-    <div class="examine-art">🕒 🕐 🕓</div>
-    <p class="sub" style="text-align:center;font-size:17px">Three o'clock · one o'clock · four o'clock</p>`);
-}
+  function tideBoardClue() {
+    openClue('Tide board',
+      '<p>Chalked high-water heights, and four of them circled in red:</p>' +
+      '<p class="clue-big"><span class="circled">8</span> <span class="circled">2</span> ' +
+      '<span class="circled">6</span> <span class="circled">4</span></p>' +
+      '<p>Underneath, in the keeper\'s hand: <em>"mind the drawer code, keeper."</em></p>');
+  }
 
-export function shakePanel() {
-  const panel = $('panel');
-  panel.classList.remove('shake');
-  void panel.offsetWidth;
-  panel.classList.add('shake');
-}
+  function logbookClue() {
+    openClue('Keeper\'s logbook',
+      '<p class="clue-verse">"Wave first, then gull, then star —<br>the lens remembers, near and far."</p>' +
+      '<p>Below the verse, a sketch of the lens cabinet with its three symbol rings.</p>');
+  }
 
-export function showWin(g) {
-  const secs = Math.max(1, Math.round(((g.finishedAt ?? Date.now()) - (g.startedAt ?? Date.now())) / 1000));
-  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-  const ss = String(secs % 60).padStart(2, '0');
-  const rating = g.hintsUsed === 0 ? '🏆 No hints — Tomas would hire you.'
-    : g.hintsUsed <= 2 ? '⭐ Sharp eyes, steady hands.'
-    : '🌧️ Out is out. The cat approves.';
-  $('win-stats').textContent =
-    `Escaped in ${mm}:${ss} · ${g.moves} clicks · ${g.hintsUsed} hint${g.hintsUsed === 1 ? '' : 's'} — ${rating}`;
-  $('win').hidden = false;
-}
+  function showWin(state, elapsedSeconds) {
+    var mins = Math.floor(elapsedSeconds / 60);
+    var secs = elapsedSeconds % 60;
+    openPanel(
+      '<h2>🌊 You are out!</h2>' +
+      '<p class="panel-note">The storm door swings wide. Salt air, gulls, and the long stair down ' +
+      'to the causeway as the tide turns.</p>' +
+      '<p class="win-stats">Time ' + mins + ':' + (secs < 10 ? '0' : '') + secs +
+      ' · ' + state.clicks + ' clicks · ' + state.hintsUsed + ' hints</p>' +
+      '<button type="button" class="primary" id="play-again">Play again</button>'
+    );
+    el('play-again').addEventListener('click', function () { root.location.reload(); });
+  }
+
+  root.TGUi = {
+    showMessage: showMessage,
+    renderInventory: renderInventory,
+    renderHud: renderHud,
+    openPanel: openPanel,
+    closePanel: closePanel,
+    panelOpen: panelOpen,
+    openKeypad: openKeypad,
+    tideBoardClue: tideBoardClue,
+    logbookClue: logbookClue,
+    showWin: showWin
+  };
+})(typeof self !== 'undefined' ? self : this);

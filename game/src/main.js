@@ -1,96 +1,135 @@
-// main.js — boot, timer, top-bar buttons, and the ?shot= states used to take
-// the entry screenshots from the real running game.
-//
-// Screenshot states drive the genuine state machine (interact / pressKeypad /
-// turnDial / trySafe) rather than faking DOM, so a screenshot can never show
-// a moment the game itself cannot reach.
+// The Tideglass Room — boot and wiring.
+// Renders the SVG room, routes clicks and keys to the interaction
+// handlers, runs the clock, and keeps inventory/HUD in sync.
+(function (root) {
+  'use strict';
 
-import { createGame, interact, pressKeypad, turnDial, trySafe, nextHint } from './state.js';
-import { createController } from './interactions.js';
-import { closePanel, showToast } from './ui.js';
-import { playSound, startRain, setMuted, isMuted } from './audio.js';
+  var state = root.TGState.createGame();
+  var startedAt = Date.now();
+  var keypad = null;
+  var thunderTimer = null;
 
-const game = createGame();
-const controller = createController(game);
-const $ = (id) => document.getElementById(id);
-
-function startTimer() {
-  setInterval(() => {
-    if (!game.started || game.won || !game.startedAt) return;
-    const secs = Math.floor((Date.now() - game.startedAt) / 1000);
-    $('timer').textContent =
-      `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
-  }, 500);
-}
-
-function begin() {
-  game.started = true;
-  game.startedAt = Date.now();
-  $('intro').hidden = true;
-  startRain();
-  playSound('creak');
-  showToast('The door clicks shut behind you. Three locks. One room. Begin anywhere.', 'info');
-  controller.renderAll();
-}
-
-/** Screenshot states: drive the real game logic to a photogenic moment. */
-function applyShotState(shot) {
-  game.started = true;
-  game.startedAt = Date.now() - 1000 * 60 * 3 - 1000 * 24; // 03:24 on the clock
-  $('intro').hidden = true;
-  const doSpot = (spot) => controller.applyResult(interact(game, spot));
-  if (shot === 'room' || shot === 'keypad' || shot === 'safe' || shot === 'win') {
-    doSpot('rug'); doSpot('toolbox'); doSpot('vent'); doSpot('drawer'); closePanel();
-    doSpot('painting');
+  function elapsed() {
+    return Math.floor((Date.now() - startedAt) / 1000);
   }
-  if (shot === 'room') {
-    showToast('Brass key, screwdriver, battery, a ticking pocket watch — the room is talking.', 'good');
+
+  function render() {
+    document.getElementById('stage').innerHTML = root.TGScene.render(state);
+    root.TGUi.renderInventory(state);
+    root.TGUi.renderHud(state, elapsed());
   }
-  if (shot === 'keypad' || shot === 'win') {
-    doSpot('keypad');                       // inserts the battery, opens the panel
-    pressKeypad(game, '1'); pressKeypad(game, '1');
-    if (shot === 'keypad') {
-      document.getElementById('kp-display').textContent = game.keypadEntry.padEnd(4, '·');
-      showToast('The big clock stopped at 11:47. Four digits…', 'info');
+
+  function openKeypad() {
+    keypad = root.TGUi.openKeypad(function (code) {
+      var result = root.TGState.tryDrawerCode(state, code);
+      root.TGUi.showMessage(result.message);
+      root.TGAudio.play(result.ok ? 'unlock' : 'buzz');
+      if (result.ok) render();
+      return result.ok;
+    });
+  }
+
+  var dispatch = root.TGInteractions.makeHandlers(state, {
+    openKeypad: openKeypad,
+    onWin: function () {
+      render();
+      setTimeout(function () { root.TGUi.showWin(state, elapsed()); }, 650);
     }
-  }
-  if (shot === 'safe' || shot === 'win') {
-    if (shot === 'win') { pressKeypad(game, '4'); controller.applyResult(pressKeypad(game, '7')); }
-    doSpot('safe');
-    turnDial(game, 0, 3); turnDial(game, 1, 1); turnDial(game, 2, 4);
-    game.dials.forEach((d, i) => { document.getElementById(`dial-${i}`).textContent = d; });
-    if (shot === 'safe') showToast('“The small clocks remember”: 3 · 1 · 4', 'info');
-  }
-  if (shot === 'win') {
-    controller.applyResult(trySafe(game));
-    doSpot('deadbolt');
-    doSpot('door');
-  }
-  controller.renderAll();
-}
-
-function boot() {
-  controller.renderAll();
-  startTimer();
-  $('start-btn').addEventListener('click', begin);
-  $('again-btn').addEventListener('click', () => location.reload());
-  $('restart-btn').addEventListener('click', () => location.reload());
-  $('panel-close').addEventListener('click', closePanel);
-  $('hint-btn').addEventListener('click', () => {
-    if (!game.started) return;
-    showToast(`💡 ${nextHint(game)}`, 'info');
-    playSound('click');
   });
-  $('sound-btn').addEventListener('click', (e) => {
-    setMuted(!isMuted());
-    e.currentTarget.textContent = isMuted() ? '🔇' : '🔊';
-    if (!isMuted()) startRain();
-  });
-  document.addEventListener('keydown', controller.onKeydown);
-  setInterval(() => { if (game.started && !game.won && Math.random() < 0.16) playSound('thunder'); }, 17000);
 
-  const shot = new URLSearchParams(location.search).get('shot');
-  if (shot) applyShotState(shot);
-}
+  function activate(target) {
+    var action = target.dataset.action;
+    if (!action) return;
+    root.TGAudio.startRain();
+    if (dispatch(action, target)) render();
+  }
 
-boot();
+  function bindStage() {
+    var stage = document.getElementById('stage');
+    stage.addEventListener('click', function (event) {
+      var target = event.target.closest('[data-action]');
+      if (target) activate(target);
+    });
+    stage.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      var target = event.target.closest('[data-action]');
+      if (target) {
+        event.preventDefault();
+        activate(target);
+      }
+    });
+  }
+
+  function bindChrome() {
+    document.getElementById('hint-btn').addEventListener('click', function () {
+      root.TGAudio.startRain();
+      root.TGAudio.play('click');
+      root.TGUi.showMessage('Hint: ' + root.TGState.hint(state));
+      render();
+    });
+    document.getElementById('sound-btn').addEventListener('click', function (event) {
+      var muted = root.TGAudio.toggleMute();
+      event.currentTarget.textContent = muted ? '🔇 Sound off' : '🔊 Sound on';
+      if (!muted) root.TGAudio.startRain();
+    });
+    document.getElementById('restart-btn').addEventListener('click', function () {
+      root.location.reload();
+    });
+    document.getElementById('overlay').addEventListener('click', function (event) {
+      if (event.target.id === 'overlay' || event.target.hasAttribute('data-close')) {
+        root.TGUi.closePanel();
+        keypad = null;
+      }
+    });
+  }
+
+  function bindKeys() {
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && root.TGUi.panelOpen()) {
+        root.TGUi.closePanel();
+        keypad = null;
+        return;
+      }
+      if (keypad && root.TGUi.panelOpen()) {
+        if (/^[0-9]$/.test(event.key)) keypad.press(event.key);
+        else if (event.key === 'Enter') keypad.press('↵');
+        else if (event.key === 'Backspace') keypad.press('C');
+        return;
+      }
+      if (event.key === 'h' || event.key === 'H') {
+        document.getElementById('hint-btn').click();
+      }
+    });
+  }
+
+  function scheduleThunder() {
+    thunderTimer = setTimeout(function () {
+      if (!state.won) root.TGAudio.play('thunder');
+      scheduleThunder();
+    }, 14000 + Math.random() * 18000);
+  }
+
+  function tick() {
+    root.TGUi.renderHud(state, elapsed());
+    if (!state.won) setTimeout(tick, 1000);
+  }
+
+  function boot() {
+    render();
+    bindStage();
+    bindChrome();
+    bindKeys();
+    scheduleThunder();
+    tick();
+    root.TGUi.showMessage('Storm night in the lamp room. The storm door is locked — three locks between you and the stair.');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+
+  // Exposed for the screenshot script and curious keepers.
+  root.TGGame = { state: state, render: render };
+})(typeof self !== 'undefined' ? self : this);
