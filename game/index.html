@@ -1,71 +1,47 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="A one-room escape game: three locks, one rainy workshop, everything you need hiding in plain sight.">
-<title>The Clockmaker's Last Hour — an escape room</title>
-<link rel="stylesheet" href="./styles.css">
+<title>The Tideglass Room — a one-room escape</title>
+<meta name="description" content="A storm-night escape room in a lighthouse lamp room: a keypad drawer, three symbol rings, and a brass key.">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="app">
+<main id="app">
   <header id="topbar">
-    <div id="title-block">
-      <h1>The Clockmaker's Last Hour</h1>
-      <p id="objective">The door is locked three ways. Find a way out before the storm peaks.</p>
-    </div>
+    <div class="brand">🗼 The Tideglass Room</div>
     <div id="hud">
-      <div class="hud-chip" title="Locks opened"><span id="lock-icons">🔒🔒🔒</span><span id="lock-label">0 / 3 locks</span></div>
-      <div class="hud-chip" title="Time in the room">⏱ <span id="timer">00:00</span></div>
-      <button id="hint-btn" type="button" title="Ask for a hint (H)">💡 Hint</button>
-      <button id="sound-btn" type="button" title="Toggle sound">🔊</button>
-      <button id="restart-btn" type="button" title="Start over">↺ Restart</button>
+      <span id="hud-locks">Locks 0 / 3</span>
+      <span id="hud-time">0:00</span>
+      <span id="hud-clicks">0 clicks</span>
+    </div>
+    <div class="chrome-buttons">
+      <button type="button" id="hint-btn">💡 Hint (H)</button>
+      <button type="button" id="sound-btn">🔊 Sound on</button>
+      <button type="button" id="restart-btn">↺ Restart</button>
     </div>
   </header>
 
-  <main id="stage">
-    <div id="scene-wrap"></div>
-    <div id="tooltip" hidden></div>
-    <div id="toast" hidden></div>
+  <section id="stage" aria-label="Game room"></section>
 
-    <section id="panel" hidden aria-live="polite">
-      <button id="panel-close" type="button" aria-label="Close">✕</button>
-      <div id="panel-body"></div>
-    </section>
-
-    <section id="intro">
-      <div class="card">
-        <p class="kicker">A one-room escape</p>
-        <h2>The Clockmaker's Last Hour</h2>
-        <p>Rain hammers the glass. Old Tomas the clockmaker has gone home and locked
-           his workshop — with you still inside. The door wears <strong>three locks</strong>:
-           a dial safe, a dead keypad, and an iron deadbolt.</p>
-        <p>Everything you need is in this room, and the room is honest: what matters
-           is hiding in plain sight. Click to look, take, and use. Select an item
-           below, then click where it belongs — or just click, and the room will meet you halfway.</p>
-        <button id="start-btn" type="button">Begin the hour</button>
-        <p class="fineprint">Mouse + keyboard · H for a hint · Esc closes panels · sound on for rain</p>
-      </div>
-    </section>
-
-    <section id="win" hidden>
-      <div class="card">
-        <p class="kicker">The storm lets you pass</p>
-        <h2>You escaped the workshop</h2>
-        <p id="win-stats"></p>
-        <p id="win-flavour">Behind you, the grandfather clock shudders — and, for the first
-           time all night, ticks. Somewhere across town, Tomas smiles in his sleep.</p>
-        <button id="again-btn" type="button">Play again</button>
-      </div>
-    </section>
-  </main>
+  <p id="message" role="status" aria-live="polite"></p>
 
   <footer id="inventory-bar">
-    <span id="inventory-label">Inventory</span>
+    <span class="inv-title">Inventory</span>
     <div id="inventory"></div>
-    <p id="status" role="status" aria-live="polite">You are locked in the clockmaker's workshop.</p>
   </footer>
+</main>
+
+<div id="overlay" hidden>
+  <div id="panel" role="dialog" aria-modal="true"></div>
 </div>
-<script type="module" src="./src/main.js"></script>
+
+<script src="src/state.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/scene.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/interactions.js"></script>
+<script src="src/main.js"></script>
 </body>
 </html>
