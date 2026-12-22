@@ -1,5 +1,13 @@
 // scene.js — the workshop itself: one hand-drawn SVG room, rain and all.
 // renderScene(state) returns the whole frame; hotspots carry data-spot / data-label.
+//
+// Layout, left to right: bookshelf with the three stopped shelf clocks
+// (3 · 1 · 4, the safe combination hiding in plain sight), arched rainy
+// window with the fern, grandfather clock frozen at 11:47 (the keypad code),
+// vent and lighthouse painting over the desk, floor safe, and the door with
+// its keypad and iron deadbolt. Rug and cat anchor the foreground.
+// Deterministic pseudo-randomness (seeded) keeps books, rain and dust stable
+// between re-renders, so the room never shimmers when state changes.
 
 const BOOK_COLOURS = ['#7a3b2e', '#2e5a6b', '#6b5a2e', '#4a2e5a', '#2e6b4a', '#8a5a33', '#5a2e3b', '#33506b'];
 const seeded = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
@@ -277,7 +285,8 @@ export function renderScene(g) {
   ${f.lampOn ? '' : '<rect x="0" y="0" width="1280" height="576" fill="rgba(6,10,26,.42)"/>'}
   <rect x="0" y="0" width="1280" height="576" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="26" opacity=".5"/>
 
-  <!-- hotspots -->
+  <!-- hotspots: drawn last so they sit above the art; door first, then the
+       smaller keypad/deadbolt targets on top of it -->
   ${hotspot('books', 'Bookshelf', 44, 74, 226, 92)}
   ${hotspot('shelfClocks', 'Three small clocks', 66, 176, 190, 72)}
   ${hotspot('window', 'Rainy window', 322, 70, 178, 292)}

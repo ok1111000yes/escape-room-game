@@ -1,5 +1,9 @@
 // interactions.js — wires clicks and keys to the puzzle logic in state.js,
 // then re-renders whatever changed: scene, inventory, HUD, panels.
+//
+// The scene is only re-rendered when flags/locks/won actually change (a JSON
+// snapshot comparison), so hover tooltips and panel typing never churn the
+// SVG or restart its CSS animations.
 
 import { interact, pressKeypad, turnDial, trySafe, nextHint } from './state.js';
 import { renderScene } from './scene.js';

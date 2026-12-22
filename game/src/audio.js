@@ -1,5 +1,8 @@
 // audio.js — every sound is synthesised with WebAudio: rain, ticks, locks, one cat.
-// No audio files, nothing loaded over the network.
+// No audio files, nothing loaded over the network. Two primitives do all the
+// work: tone() for pitched blips with a soft attack, noiseBurst() for filtered
+// noise (rattles, dials, thunder). The rain loop is pinkish noise through a
+// lowpass, swelling on a slow LFO so the room never sounds quite the same twice.
 
 let ctx = null;
 let master = null;

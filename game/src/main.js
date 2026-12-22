@@ -1,5 +1,9 @@
 // main.js — boot, timer, top-bar buttons, and the ?shot= states used to take
 // the entry screenshots from the real running game.
+//
+// Screenshot states drive the genuine state machine (interact / pressKeypad /
+// turnDial / trySafe) rather than faking DOM, so a screenshot can never show
+// a moment the game itself cannot reach.
 
 import { createGame, interact, pressKeypad, turnDial, trySafe, nextHint } from './state.js';
 import { createController } from './interactions.js';

@@ -1,5 +1,11 @@
 // state.js — the room's puzzle logic: items, locks, clues, hints. No DOM here,
 // so the whole solution path can be tested headlessly.
+//
+// The chain, in order: rug → brass key → drawer → battery + note → keypad
+// (1147, the minute Tomas left); painting → "the small clocks remember" →
+// shelf clocks 3 · 1 · 4 → safe dials → iron key → deadbolt → door.
+// The toolbox → screwdriver → vent → pocket watch path is a confirming
+// side-chain: it repeats the 11:47 clue without gating progress.
 
 export const ITEMS = {
   brassKey:   { icon: '🗝️', name: 'Brass key',   blurb: 'A small brass key, warm from under the rug.' },
@@ -12,6 +18,8 @@ export const ITEMS = {
 
 export const KEYPAD_CODE = '1147';   // the grandfather clock stopped at 11:47
 export const SAFE_COMBO = [3, 1, 4]; // the three small shelf clocks stopped at 3, 1 and 4
+// Both codes are also written into the room itself (clock face, shelf clocks,
+// Tomas's note), so a player who reads the scene never needs this file.
 
 export function createGame() {
   return {

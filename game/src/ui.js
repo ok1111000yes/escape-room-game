@@ -1,5 +1,7 @@
 // ui.js — inventory bar, toast, HUD chips, and the close-up panels
 // (keypad, safe dials, Tomas's note, the three small clocks).
+// Everything here is presentation: it reads game state and renders it,
+// and hands clicks back through callbacks. Puzzle rules live in state.js.
 
 import { ITEMS, locksOpened, objectiveFor } from './state.js';
 
