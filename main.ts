@@ -5,6 +5,9 @@
 // and writes /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
 //
 // Play it locally by serving game/ with any static server, e.g. `npx serve game`, then open the page.
+// The three locks, for the curious reader: keypad 1147 (the grandfather clock
+// stopped at 11:47), safe dials 3-1-4 (the three shelf clocks), and an iron
+// deadbolt whose key sleeps in the safe. Everything is hiding in plain sight.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
